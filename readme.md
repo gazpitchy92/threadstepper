@@ -1,25 +1,18 @@
 # Thread Stepper 
 ![icon](https://i.ibb.co/9kmwL1p1/favicon.png)
 
-A stability and stress testing tool for AMD Curve Optimizer and PBO on Linux. Designed for testing undervolting and boost stability, where conventional stress tests can miss instability.
-
-Most stress tests (mprime, systester, y-cruncher, etc.) apply a continuous, predictable load across all cores at the same time. This works well for thermal testing, but it can miss instability that appears during normal use, especially when undervolting.
-
-### To-Do List
-
-- Add installer to AUR
-- Add installer for Flatpak
+A stability and stress testing tool for AMD Curve Optimizer and PBO on Linux. Designed for testing undervolting and boost stability.
 
 ## How Thread Stepper Works
 
 **Variable Load Patterns**  
-Applies low, medium, and high loads with varying durations and rapid transitions. This forces voltage and frequency changes, where instability commonly appears.
+Applies low, medium, and high loads with varying durations.
 
 **Sequential Core Testing**  
-Tests individual cores and thread groups in sequence instead of applying the same load across all cores. This helps isolate per-core Curve Optimizer instability.
+Tests individual cores and thread groups in sequence.
 
 **Randomized Background Load**  
-Uses 3D WebGL browser tests to generate unpredictable background activity during testing. This better reflects normal usage patterns, where undervolts are more likely to fail.
+Uses 3D WebGL browser tests to generate unpredictable background activity during testing.
 
 **Test Patterns**  
 Cycles through different load combinations on each core and thread group, with configurable durations for low, medium, and high workloads.
@@ -32,7 +25,7 @@ Cycles through different load combinations on each core and thread group, with c
 
 ![errors](./screenshots/error.png)
 
-### Benchmarking and Core Ranking
+### Benchmarking
 
 ![benchmark](./screenshots/benchmark.png)
 
