@@ -1,15 +1,15 @@
 #!/bin/bash
 
 # Navigate to the script's directory
-cd "$(dirname "$0")"
+cd "$(dirname "$(readlink -f "$0")")"
 
-VENV_DIR="venv"
+VENV_DIR="venv_qt"
 
 # Check for virtual environment
 if [ ! -d "$VENV_DIR" ]; then
     echo "Virtual environment not found. Creating one..."
     python3 -m venv "$VENV_DIR"
-    
+
     # Activate and install requirements
     source "$VENV_DIR/bin/activate"
     if [ -f "requirements.txt" ]; then
@@ -27,4 +27,5 @@ fi
 
 # Launch the application
 echo "Starting Thread Stepper..."
-python3 start.py
+
+python start.py "$@"

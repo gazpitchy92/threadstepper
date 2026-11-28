@@ -45,7 +45,7 @@ log_cpu_temperature() {
 check_for_errors() {
     # Fetch errors
     log_priority="err"
-    exclude=("libinput" "bluetooth" "cityfailed" "plasmashell" "mouse" "keyboard" "chrome" "firefox" "librewold" "floorp" "discord" "brave" "electron" "udev")
+    exclude=("libinput" "bluetooth" "cityfailed" "plasmashell" "mouse" "keyboard" "chrome" "firefox" "librewold" "floorp" "discord" "brave" "electron" "udev" "udev-worker" "Nosuchfileordirectory" "usb-power" "Failedtoopendirectory" "fileidchanged" "NFS:server")
     errors_hardware=$(journalctl --since="@${start_time}" -p "$log_priority" -k --no-pager -q 2>/dev/null | grep -E 'MCE|Machine Check|Hardware Error|EDAC|ECC|NVRM|Xid|amdgpu|i915|GPU fault|GPU HANG')
     errors_flag=$(journalctl --since="@${start_time}" -p "$log_priority" --no-pager -q 2>/dev/null)
     errors_dumped=$(journalctl --since="@${start_time}" --no-pager | grep -i "dumped core")
