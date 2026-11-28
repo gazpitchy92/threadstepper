@@ -77,8 +77,6 @@ Cycles through different load combinations on each core and thread group, with c
 
    Installs the Electron for WebGL Tests
 
-   ![installer](https://i.ibb.co/YTKLSpQx/Screenshot-20260508-232724-1.png)
-
 ```bash
    chmod +x install.sh
    sudo ./install.sh
