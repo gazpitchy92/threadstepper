@@ -62,7 +62,7 @@ class ThreadStepper(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle('ThreadStepper')
+        self.setWindowTitle('Thread Stepper v4.1')
 
         screen = QApplication.primaryScreen()
         available = screen.availableGeometry() if screen else None
