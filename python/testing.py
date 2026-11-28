@@ -1,120 +1,154 @@
+
 import os
 import subprocess
 import threading
-import tkinter as tk
-from datetime import datetime
+import time
+from pathlib import Path
 
-from python.errors import update_error_log, update_error_status
-from python.logs import clear_current_test, log_message, set_current_test
-from python.system import full_reset
-from python.timers import reset_timer, start_timer, stop_timer
+from PySide6.QtCore import QObject, Signal
 
-# Testing
-def start_stress_test(self):
-    if self.benchmark_window_open:
-        return
-    if self.is_running:
-        return
-    full_reset(self)
-    set_current_test(self, "Starting...")
-    reset_timer(self)
-    start_timer(self)
-    self.progress.grid()
-    self.progress.start(10)
-    subprocess.run(
-        [
-            "notify-send",
-            "Thread Stepper",
-            f"Tests started at {datetime.now().strftime('%H:%M:%S')}",
-        ]
+from python import errors, logs, options
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Bus(QObject):
+
+    log = Signal(str)
+    finished = Signal(int)
+    state = Signal(bool)
+
+
+def set_run_controls(window, running, kind=None):
+    testing = running and kind == 'testing'
+    bench = running and kind == 'benchmark'
+
+    window.start.setEnabled(not running)
+    window.start.setText(
+        'TESTS RUNNING…' if testing else 'START TESTS'
     )
-    if not os.path.exists("./threadstepper"):
-        log_message(self, "Error: ./threadstepper not found!", "error")
-        stop_timer(self)
+    window.stop.setEnabled(testing)
+    window.stop.setText(
+        'STOP TEST' if testing else 'STOP'
+    )
+
+    window.bench_start.setEnabled(not running)
+    window.bench_start.setText(
+        'BENCHMARK RUNNING…' if bench else 'START BENCHMARK'
+    )
+    window.bench_stop.setEnabled(bench)
+    window.bench_stop.setText(
+        'STOP BENCHMARK' if bench else 'STOP'
+    )
+
+    window.core_select.setEnabled(not running)
+
+
+def run_script(window, command, kind):
+    if window.running:
         return
-    self.is_running = True
-    self.benchmark_mode = False
-    self.start_button.config(state=tk.DISABLED)
-    self.stop_button.config(state=tk.NORMAL)
-    log_message(self, f"Starting tests at {datetime.now().strftime('%H:%M:%S')}", "info")
-    self.status_bar.config(text="Tests running...")
-    threading.Thread(target=run_stress_test, args=(self,), daemon=True).start()
 
-def run_stress_test(self):
-    try:
-        os.chmod("./threadstepper", 0o755)
-        self.process = subprocess.Popen(
-            ["./threadstepper"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            universal_newlines=True,
-        )
-        for line in self.process.stdout:
-            if line:
-                self.log_queue.put(line.strip())
-        self.process.wait()
-        self.log_queue.put(f"\nTesting has completed at {datetime.now().strftime('%H:%M:%S')}")
-        subprocess.run(
-            [
-                "notify-send",
-                "Thread Stepper",
-                f"Testing has completed at {datetime.now().strftime('%H:%M:%S')}",
-            ]
-        )
-        update_error_status(self)
-        update_error_log(self)
-    except Exception as e:
-        self.log_queue.put(f"Error running tests: {str(e)}")
-    finally:
-        self.process = None
-        self.is_running = False
-        self.benchmark_mode = False
-        self.root.after(0, lambda: on_process_stop(self))
-        clear_current_test(self)
+    window.running = True
+    window.active_kind = kind
+    window.started_at = time.monotonic()
 
-def stop_stress_test(self):
-    if self.process and self.is_running:
-        self.process.terminate()
-    if self.benchmark_mode:
-        log_message(self, "Stopping benchmark...", "warning")
-        self.status_bar.config(text="Stopping benchmark...")
-        subprocess.run(
-            [
-                "notify-send",
-                "Thread Stepper",
-                f"Benchmark stopping at {datetime.now().strftime('%H:%M:%S')}",
-            ]
-        )
+    set_run_controls(window, True, kind)
+
+    for button in window.page_buttons:
+        button.setEnabled(False)
+
+    window.progress.show()
+    window.status.setText(f'{kind.upper()} RUNNING')
+
+    if kind == 'benchmark':
+        window.bench_output.clear()
     else:
-        log_message(self, "Stopping testing, please wait...", "warning")
-        self.status_bar.config(text="Stopping testing...")
-        stop_timer(self)
-        subprocess.run(["pkill", "-f", "threadstepper"])
-        subprocess.run(["pkill", "-f", "logger.sh"])
-        subprocess.run(["pkill", "-f", "bash -c"])
-        subprocess.run(["pkill", "-f", "load_test.sh"])
-        subprocess.run(["pkill", "-f", "load_worker.sh"])
-        subprocess.run(["pkill", "-f", "launch.js"])
-        self.progress.stop()
-        self.progress.grid_remove()
+        window.output.clear()
 
-# Process
-def on_process_stop(self):
-    self.start_button.config(state=tk.NORMAL)
-    self.stop_button.config(state=tk.DISABLED)
-    if self.benchmark_mode:
-        self.status_bar.config(text="Benchmark stopped")
-        update_error_status(self)
-        stop_timer(self)
-        self.progress.stop()
-        self.progress.grid_remove()
-    else:
-        self.status_bar.config(text="Testing stopped")
-        update_error_status(self)
-        stop_timer(self)
-        self.progress.stop()
-        self.progress.grid_remove()
-    self.is_running = False
-    self.benchmark_mode = False
+    def worker():
+        code = 1
+
+        try:
+            window.process = subprocess.Popen(
+                command,
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1
+            )
+
+            for line in window.process.stdout:
+                window.bus.log.emit(line.rstrip())
+                print(repr(line))
+
+            code = window.process.wait()
+
+        except Exception as e:
+            window.bus.log.emit(f'ERROR: {e}')
+
+        window.bus.finished.emit(code)
+
+    threading.Thread(
+        target=worker,
+        daemon=True
+    ).start()
+
+
+def start_testing(window):
+    executable = ROOT / 'threadstepper'
+
+    if not executable.exists():
+        window.output.append('ERROR: ./threadstepper not found')
+        return
+
+    options.save_settings(window)
+    os.chmod(executable, 0o755)
+
+    run_script(
+        window,
+        ['./threadstepper'],
+        'testing'
+    )
+
+
+def start_benchmark(window):
+    script = ROOT / 'functions/benchmark/launch.sh'
+
+    if not script.exists():
+        window.bench_output.append(f'Missing {script}')
+        return
+
+    os.chmod(script, 0o755)
+
+    run_script(
+        window,
+        [
+            str(script),
+            window.core_select.currentText()
+        ],
+        'benchmark'
+    )
+
+
+def stop_process(window):
+    if window.process and window.running:
+        window.process.terminate()
+        window.status.setText('STOPPING…')
+
+
+def process_finished(window, code):
+    window.running = False
+    window.process = None
+
+    set_run_controls(window, False)
+
+    for button in window.page_buttons:
+        button.setEnabled(True)
+
+    window.progress.hide()
+    window.status.setText(f'FINISHED (exit {code})')
+
+    logs.refresh_history(window)
+    errors.setup_error_monitor(window)

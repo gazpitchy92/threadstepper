@@ -1,154 +1,209 @@
-import os
+
 import subprocess
 import time
-import tkinter as tk
-from datetime import datetime
+from pathlib import Path
 
-from python.logs import clear_current_test, log_message, set_current_test
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import (
+    QWidget, QGroupBox, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTextEdit,
+    QMessageBox
+)
 
-# Clear error log
-def clear_error_log(self):
+ERROR_LOG = Path(__file__).resolve().parent.parent / 'logs' / 'errors.log'
+
+
+def build_error_panel(self):
+    box = QGroupBox('ERROR STATUS')
+    lay = QVBoxLayout(box)
+    lay.setSpacing(8)
+
+    self.error_indicator = QLabel('NO ERRORS ✔')
+    self.error_indicator.setObjectName('errorIndicator')
+    self.error_indicator.setAlignment(Qt.AlignCenter)
+    self.error_indicator.setProperty('state', 'ok')
+    lay.addWidget(self.error_indicator)
+
+    row = QHBoxLayout()
+    row.addStretch()
+
+    self.toggle_error_btn = QPushButton('▶ Error Logs')
+    self.toggle_error_btn.clicked.connect(lambda: toggle_error_log(self))
+
+    refresh = QPushButton('↻ Refresh')
+    refresh.clicked.connect(lambda: refresh_error_monitor(self))
+
+    clear = QPushButton('Clear')
+    clear.clicked.connect(lambda: clear_error_log(self))
+
+    for b in (self.toggle_error_btn, refresh, clear):
+        row.addWidget(b)
+
+    lay.addLayout(row)
+
+    self.error_log_container = QWidget()
+    cl = QVBoxLayout(self.error_log_container)
+    cl.setContentsMargins(0, 0, 0, 0)
+
+    self.error_text = QTextEdit()
+    self.error_text.setReadOnly(True)
+    self.error_text.setMinimumHeight(110)
+    self.error_text.setMaximumHeight(220)
+
+    cl.addWidget(self.error_text)
+    self.error_log_container.hide()
+    lay.addWidget(self.error_log_container)
+
+    return box
+
+
+def setup_error_monitor(self):
+    self.error_status = False
+    self._err_mtime = None
+
+    self.error_timer = QTimer(self)
+    self.error_timer.timeout.connect(lambda: check_error_file(self))
+    self.error_timer.start(2000)
+
+    refresh_error_monitor(self)
+
+
+def check_error_file(self):
     try:
-        if os.path.exists("./logs/errors.log"):
-            with open("./logs/errors.log", "w") as f:
-                f.write("false")
-            update_error_status(self)
-            update_error_log(self)
-            log_message(self, "Error log cleared", "info")
-    except Exception as e:
-        log_message(self, f"Error clearing log: {str(e)}", "error")
+        mtime = ERROR_LOG.stat().st_mtime if ERROR_LOG.exists() else None
+    except OSError:
+        mtime = None
 
-# Monitor error status
-def monitor_error_status(self):
-    last_mtime = 0
-    while True:
-        try:
-            if os.path.exists("./logs/errors.log"):
-                current_mtime = os.path.getmtime("./logs/errors.log")
-                if current_mtime > last_mtime:
-                    last_mtime = current_mtime
-                    self.root.after(0, self.update_error_status)
-                    self.root.after(0, self.update_error_log)
-        except:
-            pass
-        time.sleep(5)
+    if mtime != self._err_mtime:
+        self._err_mtime = mtime
+        refresh_error_monitor(self)
 
-# Update error log view
-def update_error_log(self):
-    try:
-        if os.path.exists("./logs/errors.log"):
-            with open("./logs/errors.log", "r") as f:
-                lines = f.readlines()
-            if len(lines) > 1:
-                content = "".join(lines[1:])
-            else:
-                content = "(No error details)"
-            self.error_text.delete(1.0, tk.END)
-            self.error_text.insert(1.0, content)
-            highlight_error_log(self)
-            self.error_text.see(tk.END)
-        else:
-            self.error_text.delete(1.0, tk.END)
-            self.error_text.insert(1.0, "Error log file not found")
-    except Exception as e:
-        self.error_text.delete(1.0, tk.END)
-        self.error_text.insert(1.0, f"Error reading error log: {str(e)}")
 
-# Highlight error log
-def highlight_error_log(self):
-    content = self.error_text.get(1.0, tk.END)
-    for tag in ["error_highlight", "warning_highlight", "info_highlight"]:
-        self.error_text.tag_remove(tag, 1.0, tk.END)
-    self.error_text.tag_config("error_highlight", background="#f8d7da", foreground="#721c24")
-    self.error_text.tag_config("warning_highlight", background="#fff3cd", foreground="#856404")
-    self.error_text.tag_config("info_highlight", background="#d1ecf1", foreground="#0c5460")
-    lines = content.split("\n")
-    line_num = 1
-    for line in lines:
-        lower_line = line.lower()
-        if any(word in lower_line for word in ["error", "failed", "fatal", "exception", "crash"]):
-            start_pos = f"{line_num}.0"
-            end_pos = f"{line_num}.{len(line)}"
-            self.error_text.tag_add("error_highlight", start_pos, end_pos)
-        elif any(word in lower_line for word in ["warning", "alert", "notice"]):
-            start_pos = f"{line_num}.0"
-            end_pos = f"{line_num}.{len(line)}"
-            self.error_text.tag_add("warning_highlight", start_pos, end_pos)
-        elif any(word in lower_line for word in ["info", "debug", "trace"]):
-            start_pos = f"{line_num}.0"
-            end_pos = f"{line_num}.{len(line)}"
-            self.error_text.tag_add("info_highlight", start_pos, end_pos)
-        line_num += 1
-
-# Toggle error log
-def toggle_error_log(self):
-    if self.error_log_visible:
-        hide_error_log(self)
-    else:
-        show_error_log(self)
-
-# Show error log
-def show_error_log(self):
-    self.error_log_container.grid()
-    self.error_log_visible = True
-    self.toggle_error_btn.config(text="▼ Error Logs")
+def refresh_error_monitor(self):
+    update_error_status(self)
     update_error_log(self)
-    self.root.update()
 
-# Hide error log
-def hide_error_log(self):
-    self.error_log_container.grid_remove()
-    self.error_log_visible = False
-    self.toggle_error_btn.config(text="▶ Error Logs")
-    self.bootstyle = "success-outline"
-    self.root.update()
 
-# Update error status
+def set_error_indicator(self, text, state):
+    self.error_indicator.setText(text)
+    self.error_indicator.setProperty('state', state)
+    self.error_indicator.style().unpolish(self.error_indicator)
+    self.error_indicator.style().polish(self.error_indicator)
+
+
 def update_error_status(self):
+    was_error = getattr(self, 'error_status', False)
+
     try:
         status = False
-        if os.path.exists("./logs/errors.log"):
-            with open("./logs/errors.log", "r") as f:
-                first_line = f.readline().strip()
-                status = first_line.lower() == "true"
+
+        if ERROR_LOG.exists():
+            with open(ERROR_LOG, 'r', errors='replace') as f:
+                status = f.readline().strip().lower() == 'true'
 
         self.error_status = status
-        if self.error_status:
-            subprocess.run(
-                [
-                    "notify-send",
-                    "Thread Stepper",
-                    "-u",
-                    "critical",
-                    f"Errors detected at {datetime.now().strftime('%H:%M:%S')}",
-                ]
-            )
-            self.error_indicator.config(text="ERRORS DETECTED ✘", bg="#f8d7da", fg="#721c24")
-            clear_current_test(self)
-            set_current_test(self, "Failed!")
-            if self.is_running:
-                self.stop_stress_test()
-                try:
-                    subprocess.run(["pkill", "-f", "threadstepper"])
-                    subprocess.run(["pkill", "-f", "logger.sh"])
-                    subprocess.run(["pkill", "-f", "bash -c"])
-                    subprocess.run(["pkill", "-f", "load_test.sh"])
-                    subprocess.run(["pkill", "-f", "load_worker.sh"])
-                    subprocess.run(["pkill", "-f", "launch.js"])
-                except Exception as e:
-                    log_message(self, f"Error stop_stress_test: {str(e)}", "error")
 
-            if not self.error_log_visible:
-                show_error_log(self)
-        else:
-            self.error_indicator.config(text="NO ERRORS ✔", bg="#d4edda", fg="#155724")
-
-        self.toggle_error_btn.config(
-            text="▼ Error Logs" if self.error_log_visible else "▶ Error Logs"
-        )
-        return self.error_status
-    except Exception as e:
-        print(f"DEBUG update_error_status error: {e}")
+    except OSError:
         self.error_status = False
-        self.error_indicator.config(text="ERROR READING STATUS", bg="#f8d7da", fg="#721c24")
+        set_error_indicator(self, 'ERROR READING STATUS', 'warn')
         return False
+
+    if status:
+        set_error_indicator(self, 'ERRORS DETECTED ✘', 'error')
+
+        if not was_error:
+            try:
+                subprocess.Popen([
+                    'notify-send', 'Thread Stepper', '-u', 'critical',
+                    f'Errors detected at {time.strftime("%H:%M:%S")}'
+                ])
+            except OSError:
+                pass
+
+            self.status.setText('FAILED – errors detected')
+
+            if self.running:
+                self.stop_process()
+
+                for pattern in (
+                    'threadstepper', 'logger.sh', 'load_test.sh',
+                    'load_worker.sh', 'launch.js'
+                ):
+                    try:
+                        subprocess.run(['pkill', '-f', pattern])
+                    except OSError:
+                        pass
+
+            if not self.error_log_container.isVisible():
+                toggle_error_log(self)
+
+    else:
+        set_error_indicator(self, 'NO ERRORS ✔', 'ok')
+
+    return status
+
+
+def update_error_log(self):
+    self.error_text.clear()
+
+    try:
+        if not ERROR_LOG.exists():
+            self.error_text.setPlainText('Error log file not found')
+            return
+
+        lines = ERROR_LOG.read_text(errors='replace').splitlines()[1:]
+
+        if not lines:
+            lines = ['(No error details)']
+
+    except OSError as e:
+        self.error_text.setPlainText(f'Error reading error log: {e}')
+        return
+
+    palette = [
+        (('error', 'failed', 'fatal', 'exception', 'crash', 'mismatch'),
+         '#4a1c22', '#ff8d97'),
+        (('warning', 'alert', 'notice'), '#4a3a14', '#ffd479'),
+        (('info', 'debug', 'trace'), '#14323f', '#7fd3ee'),
+    ]
+
+    cursor = self.error_text.textCursor()
+
+    for line in lines:
+        fmt = QTextCharFormat()
+        low = line.lower()
+
+        for words, bg, fg in palette:
+            if any(w in low for w in words):
+                fmt.setBackground(QColor(bg))
+                fmt.setForeground(QColor(fg))
+                break
+
+        cursor.insertText(line + '\n', fmt)
+
+    self.error_text.moveCursor(QTextCursor.End)
+
+
+def toggle_error_log(self):
+    visible = not self.error_log_container.isVisible()
+    self.error_log_container.setVisible(visible)
+
+    self.toggle_error_btn.setText(
+        '▼ Error Logs' if visible else '▶ Error Logs'
+    )
+
+    if visible:
+        update_error_log(self)
+
+
+def clear_error_log(self):
+    try:
+        if ERROR_LOG.exists():
+            ERROR_LOG.write_text('false')
+            refresh_error_monitor(self)
+            self.status.setText('Error log cleared')
+
+    except OSError as e:
+        QMessageBox.critical(
+            self, 'Error log', f'Unable to clear error log: {e}'
+        )
