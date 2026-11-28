@@ -1,7 +1,9 @@
 # Thread Stepper 
 ![icon](https://i.ibb.co/9kmwL1p1/favicon.png)
 
-A stability and stress testing tool for AMD Curve Optimizer and PBO on Linux. Designed for testing undervolting and boost stability.
+A stability and stress testing tool for AMD Curve Optimizer and PBO on Linux. 
+
+Designed for testing undervolting and boost stability.
 
 ## How Thread Stepper Works
 
